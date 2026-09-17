@@ -5,6 +5,8 @@
     s.id='w656UiPolishStyles';
     s.textContent=`
       /* El buscador conserva su propia franja fija */
+      .w656-sticky-chrome{position:-webkit-sticky!important;position:sticky!important;top:0!important;z-index:170!important;width:100%!important}
+      .w656-sticky-chrome>.site-header,.w656-sticky-chrome>.search-panel{position:relative!important;top:auto!important}
       .search-panel.w656-search-hidden{display:block!important}
       .trust-strip.w656-compact-trust{grid-template-columns:repeat(4,minmax(135px,1fr));margin-top:10px;padding:0 28px;border-radius:12px}
       .trust-strip.w656-compact-trust>div{min-width:0;padding:11px 14px;justify-content:center}
@@ -70,6 +72,16 @@
     trust.classList.add('w656-compact-trust');
   }
 
+  function keepHeaderAndSearchVisible(){
+    const header=document.querySelector('.site-header');
+    const panel=document.querySelector('.search-panel');
+    if(!header||!panel||header.closest('.w656-sticky-chrome')) return;
+    const shell=document.createElement('div');
+    shell.className='w656-sticky-chrome';
+    header.parentNode.insertBefore(shell,header);
+    shell.append(header,panel);
+  }
+
   function prettifySort(){
     const shell=document.getElementById('customSortShell');
     if(!shell||shell.closest('.w656-quick-filter')) return;
@@ -122,10 +134,11 @@
   function run(){
     installStyles();
     compactSearchAndTrust();
+    keepHeaderAndSearchVisible();
     prettifySort();
     ensureLightbox();
     installGalleryZoom();
-    const observer=new MutationObserver(()=>{compactSearchAndTrust();prettifySort()});
+    const observer=new MutationObserver(()=>{compactSearchAndTrust();keepHeaderAndSearchVisible();prettifySort()});
     observer.observe(document.body,{childList:true,subtree:true});
   }
 
