@@ -247,6 +247,8 @@ button{cursor:pointer}
   border-radius:10px;font-weight:800;color:var(--text)
 }
 .mobile-nav button:hover,.mobile-nav button.active{background:var(--sage)}
+.mobile-menu-backdrop{display:none;position:fixed;inset:0;z-index:175;background:rgba(18,13,24,.28);touch-action:none}
+.mobile-menu-backdrop.open{display:block}
 .admin-login-btn{
   border:1px solid var(--border);background:#fff;border-radius:999px;padding:8px 11px;
   font-size:11px;font-weight:800;color:var(--muted)
@@ -473,6 +475,17 @@ body{background:var(--bg);transition:background-color .25s,color .25s}
   .trust-strip{grid-template-columns:1fr 1fr;padding:0 12px}.newsletter-section{margin:24px 12px;padding:26px;grid-template-columns:1fr}.site-footer{grid-template-columns:auto 1fr;padding:24px 18px}.site-footer nav{grid-column:1/-1}.quick-view-card{grid-template-columns:1fr}.quick-view-gallery{min-height:350px}.quick-view-media-stage,.quick-view-media-stage img,.quick-view-media-stage video{min-height:350px}.quick-view-info{padding:28px 22px}.quick-view-info h2{font-size:26px}
 }
 @media(max-width:480px){.brand{width:82px;height:58px}.theme-control select{width:74px;font-size:9px}.theme-control{display:flex}.search-panel{top:78px}.trust-strip{grid-template-columns:1fr}.newsletter-section form{grid-template-columns:1fr}.newsletter-section input,.newsletter-section button{border-radius:999px}.newsletter-section button{padding:13px;margin-top:8px}.cookie-banner{align-items:stretch;flex-direction:column}.quick-view-gallery,.quick-view-media-stage,.quick-view-media-stage img,.quick-view-media-stage video{min-height:280px}}
+@media(max-width:560px){
+  .site-header{grid-template-columns:68px 72px minmax(0,1fr)!important;gap:5px!important;padding:0 8px!important}
+  .mobile-menu-btn{width:68px;padding:8px 5px!important;font-size:11px}
+  .brand{width:72px!important;height:58px!important}
+  .header-actions{min-width:0;gap:4px!important}
+  .w656-account-btn{width:38px!important;min-width:38px!important;max-width:38px!important;padding:0!important;font-size:0!important;overflow:visible!important}
+  .w656-account-btn::before{content:'👤';font-size:17px;line-height:1}
+  .theme-control select{width:64px!important;padding:7px 18px 7px 5px!important;font-size:9px!important}
+  .icon-btn{width:34px!important;min-width:34px!important;height:38px!important}
+  #cartBtn{display:inline-flex!important;align-items:center;justify-content:center}
+}
 
 /* Catálogo WOMAN 656: ficha horizontal consistente y controles solo administrativos. */
 body:not(.admin-mode) .public-status,
@@ -688,6 +701,7 @@ body:not(.admin-mode) #resultCount{display:none!important}
   <button data-category="Accesorios">ACCESORIOS</button>
   <button type="button" class="mobile-admin-entry" id="mobileAdminBtn">ADMINISTRAR TIENDA</button>
 </nav>
+<div class="mobile-menu-backdrop" id="mobileMenuBackdrop" aria-hidden="true"></div>
 
 
 <div class="admin-panel-shell" id="adminPanelShell">
@@ -3573,13 +3587,45 @@ $("logoutSupabaseBtn").onclick = async ()=>{
 
 
 
+function mobileMenuIsOpen(){
+  return $("mobileNav").classList.contains("open");
+}
+
+function openMobileMenu(){
+  if(mobileMenuIsOpen()) return;
+  $("mobileNav").classList.add("open");
+  $("mobileMenuBackdrop").classList.add("open");
+  $("mobileMenuBtn").setAttribute("aria-expanded","true");
+  history.pushState({...history.state,woman656MobileMenu:true},"",location.href);
+}
+
+function closeMobileMenu({navigateBack=false}={}){
+  if(!mobileMenuIsOpen()) return;
+  $("mobileNav").classList.remove("open");
+  $("mobileMenuBackdrop").classList.remove("open");
+  $("mobileMenuBtn").setAttribute("aria-expanded","false");
+  if(navigateBack && history.state?.woman656MobileMenu) history.back();
+}
+
+$("mobileMenuBtn").setAttribute("aria-expanded","false");
 $("mobileMenuBtn").onclick = ()=>{
-  $("mobileNav").classList.toggle("open");
+  if(mobileMenuIsOpen()) closeMobileMenu({navigateBack:true});
+  else openMobileMenu();
 };
+
+$("mobileMenuBackdrop").addEventListener("pointerdown",event=>{
+  event.preventDefault();
+  event.stopPropagation();
+  closeMobileMenu({navigateBack:true});
+});
+
+window.addEventListener("scroll",()=>{
+  if(mobileMenuIsOpen()) closeMobileMenu({navigateBack:true});
+},{passive:true});
 
 $("mobileNav").querySelectorAll("button[data-category]").forEach(button=>{
   button.addEventListener("click",()=>{
-    $("mobileNav").classList.remove("open");
+    closeMobileMenu({navigateBack:true});
 
     document
       .querySelectorAll('#mainNav button, #mobileNav button')
@@ -3606,13 +3652,13 @@ $("mobileNav").querySelectorAll("button[data-category]").forEach(button=>{
 });
 
 async function openAdminAccess(){
+  closeMobileMenu({navigateBack:true});
   try{
     initSupabaseClient();
     const auth = await getAdminState();
 
     if(auth.admin){
       document.body.classList.toggle("admin-mode");
-      $("mobileNav")?.classList.remove("open");
       return;
     }
 
@@ -3662,6 +3708,10 @@ document.addEventListener("keydown",event=>{
 });
 
 window.addEventListener("popstate",()=>{
+  if(mobileMenuIsOpen()){
+    closeMobileMenu({navigateBack:false});
+    return;
+  }
   if(!$("quickView").classList.contains("hidden")) closeQuickView({navigateBack:false});
 });
 
