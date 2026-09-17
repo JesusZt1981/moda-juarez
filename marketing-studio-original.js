@@ -462,7 +462,7 @@
   byId('previewMarketingPopup').onclick = () => showPopup(popupConfig(), true);
   byId('saveMarketingPopup').onclick = () => {
     const config = popupConfig(); localStorage.setItem('woman656_campaign_popup', JSON.stringify(config));
-    setStatus('Pop-up activado en este piloto. Se mostrará como máximo una vez cada 24 horas.', 'ok');
+    setStatus('Pop-up activado. Se mostrará como máximo una vez cada 24 horas.', 'ok');
     showPopup(config, true);
   };
   byId('refreshMediaLibrary').onclick = () => loadMediaLibrary().catch(error => setStatus(error.message, 'error'));
