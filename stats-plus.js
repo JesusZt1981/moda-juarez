@@ -11,7 +11,9 @@
     whatsapp_estado: 'Estado de WhatsApp',
     instagram_bio: 'Bio de Instagram',
     instagram: 'Instagram',
+    ig: 'Instagram',
     facebook: 'Facebook',
+    fb: 'Facebook',
     meta: 'Anuncios de Meta',
     google: 'Google',
     referral: 'Otra página web',
@@ -49,7 +51,14 @@
     for (const [k, f] of Object.entries(ADDITIVE)) { current[k] = num(cur?.[f]); previous[k] = both ? Math.max(0, num(both[f]) - current[k]) : null }
     const byDate = new Map((cur?.daily || []).map(d => [String(d.date).slice(0, 10), d]));
     const daily = rangeDays(days, now).map(date => { const d = byDate.get(date) || {}; return { date, visitors: num(d.visitors), sessions: num(d.sessions), pages: num(d.page_views) } });
-    const sources = (cur?.traffic_sources || []).map(x => ({ source: x.source, label: sourceLabel(x.source), visitors: num(x.visitors), sessions: num(x.sessions), orders: num(x.checkouts), purchases: num(x.purchases) }));
+    // El mismo canal con otro nombre («ig» e «instagram») se suma en una sola fila.
+    const merged = new Map();
+    for (const x of cur?.traffic_sources || []) {
+      const label = sourceLabel(x.source), m = merged.get(label);
+      if (m) { m.visitors += num(x.visitors); m.sessions += num(x.sessions); m.orders += num(x.checkouts); m.purchases += num(x.purchases); }
+      else merged.set(label, { source: x.source, label, visitors: num(x.visitors), sessions: num(x.sessions), orders: num(x.checkouts), purchases: num(x.purchases) });
+    }
+    const sources = [...merged.values()].sort((a, b) => b.visitors - a.visitors);
     const bySku = new Map(stock.map(p => [p.sku, p]));
     const topProducts = (cur?.top_products || []).map(x => { const info = bySku.get(x.sku); return { sku: x.sku, name: x.name || info?.name || '—', views: num(x.views), likes: num(x.likes), carts: num(x.carts), stock: info ? info.stock : null } });
     const sizeDemand = (sizes || []).map(x => {
@@ -110,10 +119,14 @@
     });
   }
 
-  /** «Visitantes por día» del servidor, con los días sin visitas en 0. */
+  /** «Visitantes por día»: solo los días con visitas, del más reciente al más antiguo (la gráfica sí muestra todos). */
   function renderDailyTable(daily) {
     const body = document.getElementById('daily');
-    if (body) body.innerHTML = daily.map(d => `<tr${d.visitors ? '' : ' class="muted"'}><td>${esc(d.date)}</td><td>${d.visitors}</td><td>${d.sessions}</td><td>${d.pages}</td></tr>`).join('');
+    if (!body) return;
+    const withVisits = daily.filter(d => d.visitors || d.sessions || d.pages).slice().reverse();
+    const skipped = daily.length - withVisits.length;
+    body.innerHTML = (withVisits.length ? withVisits.map(d => `<tr><td>${esc(d.date)}</td><td>${d.visitors}</td><td>${d.sessions}</td><td>${d.pages}</td></tr>`).join('') : '<tr><td colspan="4" class="muted">Sin visitas en el periodo.</td></tr>')
+      + (skipped && withVisits.length ? `<tr class="muted"><td colspan="4">${skipped} día(s) sin visitas no se muestran; aparecen en la gráfica.</td></tr>` : '');
   }
 
   async function fetchStock(sb) {
