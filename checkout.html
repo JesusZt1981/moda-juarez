@@ -74,6 +74,19 @@ button,input{font:inherit}button{cursor:pointer}.hidden{display:none!important}
   const SUPABASE_URL='https://snkuvxpddxcmbfhgabbx.supabase.co';
   const SUPABASE_KEY='sb_publishable_z2Z7BluzsEpaqPxyYWTxjg_kkcme7xK';
   const WHATSAPP='5216567770986';
+  // ERP NORTH: cada pedido confirmado entra como cotización en Ventas, con la misma referencia del mensaje.
+  const ERP_API='https://erp-north-beta-api-nnaa.onrender.com/api/storefront/woman656';
+  let erpCatalog=null;
+  fetch(`${ERP_API}/catalog`).then(r=>r.ok?r.json():null).then(b=>{erpCatalog=Array.isArray(b?.items)?b.items:null}).catch(()=>{});
+  const up=v=>String(v||'').trim().toUpperCase();
+  function erpSku(x){const fam=(erpCatalog||[]).filter(v=>up(v.model)===up(x.sku));return (fam.find(v=>up(v.size)===up(x.size))||fam[0]||{}).sku||`${x.sku}-${up(x.size)}`}
+  function newRef(){return 'W'+Date.now().toString(36).slice(-4).toUpperCase()+Math.random().toString(36).slice(2,4).toUpperCase()}
+  function sendToErp(ref,session){
+    const meta=session?.user?.user_metadata||{};
+    const name=[meta.first_name||meta.given_name,meta.last_name||meta.family_name].filter(Boolean).join(' ')||meta.full_name||meta.name||'';
+    const body={items:cart.map(x=>({sku:erpSku(x),quantity:Number(x.qty)||1})),ref,name,phone:meta.phone||'',note:`${paymentLabel()}. C.P. ${$('postalCode').value.trim()}.${discount()>0?` Descuento en tienda ${money(discount())}.`:''}${session?.user?.email?` Correo ${session.user.email}.`:''}`};
+    try{fetch(`${ERP_API}/orders`,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).catch(()=>{})}catch(_){}
+  }
   const $=id=>document.getElementById(id);
   let cart=[];
   let sb=null;
@@ -127,9 +140,9 @@ button,input{font:inherit}button{cursor:pointer}.hidden{display:none!important}
   }
   function render(){renderItems();updatePayments();renderSummary()}
 
-  function buildMessage(){
+  function buildMessage(ref){
     const lines=cart.map(x=>`• ${x.name} | ${x.sku} | Talla ${x.size} | x${x.qty} | ${money((Number(x.price)||0)*(Number(x.qty)||0))}`);
-    return [`Hola WOMAN 656, quiero confirmar este pedido:`,'',...lines,'',`Subtotal: ${money(subtotal())}`,discount()>0?`Descuento: -${money(discount())}`:null,`TOTAL: ${money(total())}`,'',`Forma de pago: ${paymentLabel()}`,payment()==='spei_prepaid'?'Solicito los datos Santander para realizar la transferencia.':null,`Zona de entrega en Ciudad Juárez (C.P.): ${$('postalCode').value.trim()||'Por acordar'}`].filter(Boolean).join('\n');
+    return [`Hola WOMAN 656, quiero confirmar este pedido:`,'',...lines,'',`Subtotal: ${money(subtotal())}`,discount()>0?`Descuento: -${money(discount())}`:null,`TOTAL: ${money(total())}`,'',`Forma de pago: ${paymentLabel()}`,payment()==='spei_prepaid'?'Solicito los datos Santander para realizar la transferencia.':null,`Zona de entrega en Ciudad Juárez (C.P.): ${$('postalCode').value.trim()||'Por acordar'}`,ref?`Referencia del pedido: ${ref}`:null].filter(Boolean).join('\n');
   }
 
   async function getSession(){try{if(!sb)sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:CUSTOMER_STORAGE_KEY}});const {data:{session}}=await sb.auth.getSession();return session||null}catch(_){return null}}
@@ -140,7 +153,8 @@ button,input{font:inherit}button{cursor:pointer}.hidden{display:none!important}
     if((payment()==='cash_delivery'||payment()==='spei_delivery')&&!isLocal()){alert('La contraentrega está disponible solo para entrega local en Ciudad Juárez.');return}
     const session=await getSession();if(!session){showAuth();return}
     try{window.W656Analytics?.record?.('begin_checkout',null,{channel:'checkout_confirm',value:total(),payment_method:payment()})}catch(_){}
-    window.open(`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(buildMessage())}`,'_blank','noopener,noreferrer');
+    const ref=newRef();sendToErp(ref,session);
+    window.open(`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(buildMessage(ref))}`,'_blank','noopener,noreferrer');
   }
 
   function trackCheckoutOnce(){try{const key='w656_checkout_tracked';if(sessionStorage.getItem(key)==='1')return;sessionStorage.setItem(key,'1');setTimeout(()=>window.W656Analytics?.record?.('begin_checkout',null,{channel:'checkout_page',value:total()}),500)}catch(_){}}
