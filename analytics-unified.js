@@ -41,8 +41,15 @@
   function initMeta(){if(metaReady)return true;if(!META_PIXEL_ID||!metaConsentGranted()||trackingDisabled)return false;if(!window.fbq){const f=function(){f.callMethod?f.callMethod.apply(f,arguments):f.queue.push(arguments)};f.push=f;f.loaded=true;f.version='2.0';f.queue=[];window.fbq=f;const s=document.createElement('script');s.async=true;s.src='https://connect.facebook.net/en_US/fbevents.js';document.head.appendChild(s)}window.fbq('set','autoConfig',false,META_PIXEL_ID);window.fbq('init',META_PIXEL_ID);metaReady=true;return true}
   function sendMeta(eventName,sku,metadata={}){const map={store_visit:'PageView',product_view:'ViewContent',add_to_cart:'AddToCart',begin_checkout:'InitiateCheckout',purchase:'Purchase',lead:'Lead'};const metaName=map[eventName];if(!metaName||!initMeta())return;const payload={currency:'MXN'};if(sku)payload.content_ids=[sku];if(metadata?.value!=null)payload.value=Number(metadata.value)||0;if(sku)payload.content_type='product';window.fbq('track',metaName,payload,{eventID:metadata.event_id})}
 
+  // ERP NORTH: las mismas visitas se mandan al módulo «Tienda en línea» del ERP (en lotes, sin datos personales).
+  const ERP_EVENTS='https://erp-north-beta-api-nnaa.onrender.com/api/storefront/woman656/events';
+  let erpQueue=[],erpTimer=null;
+  function flushErp(){if(erpTimer){clearTimeout(erpTimer);erpTimer=null}if(!erpQueue.length)return;const events=erpQueue.splice(0,20);try{fetch(ERP_EVENTS,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({events})}).catch(()=>{})}catch(_){}if(erpQueue.length)flushErp()}
+  function queueErp(eventName,sku,metadata){try{const t=lastTouch();erpQueue.push({event:eventName,visitorId:getVisitorId(),sessionId:getSessionId(),sku:sku||null,size:metadata?.size||null,source:String(t.source||'direct').toLowerCase(),medium:t.medium||null,campaign:t.campaign||null,device:deviceType(),path:location.pathname,value:metadata?.value??null});if(erpQueue.length>=10)flushErp();else if(!erpTimer)erpTimer=setTimeout(flushErp,3000)}catch(_){}}
+  addEventListener('pagehide',flushErp);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushErp()});
+
   async function record(eventName,sku=null,metadata={}){
-    if(trackingDisabled)return false;const c=customerClient();if(!c)return false;const eventId=metadata.event_id||uuid();const enriched={...metadata,event_id:eventId,attribution:attribution(),path:location.pathname,device:deviceType()};
+    if(trackingDisabled)return false;const c=customerClient();if(!c)return false;const eventId=metadata.event_id||uuid();const enriched={...metadata,event_id:eventId,attribution:attribution(),path:location.pathname,device:deviceType()};queueErp(eventName,sku,metadata);
     try{const {data,error}=await c.rpc('record_store_event',{p_event_name:eventName,p_visitor_id:getVisitorId(),p_session_id:getSessionId(),p_product_sku:sku,p_metadata:enriched});if(error)throw error;sendMeta(eventName,sku,enriched);return data!==false}catch(err){console.warn('WOMAN 656 analytics:',err?.message||err);return false}
   }
 
