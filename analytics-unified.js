@@ -35,12 +35,14 @@
   function attribution(){try{return JSON.parse(localStorage.getItem(ATTR_KEY)||'{}')||{}}catch(_){return {}}}
   function lastTouch(){const a=attribution();return a.last_touch||a.first_touch||a||{}}
 
+  // Tipo de dispositivo, sin datos personales: solo celular, tablet o computadora.
+  function deviceType(){const ua=navigator.userAgent||'';if(/iPad|Tablet/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1))return 'Tablet';if(/Mobi|Android|iPhone|iPod/i.test(ua))return 'Celular';return 'Computadora'}
   function metaConsentGranted(){return localStorage.getItem(META_CONSENT_KEY)==='granted'}
   function initMeta(){if(metaReady)return true;if(!META_PIXEL_ID||!metaConsentGranted()||trackingDisabled)return false;if(!window.fbq){const f=function(){f.callMethod?f.callMethod.apply(f,arguments):f.queue.push(arguments)};f.push=f;f.loaded=true;f.version='2.0';f.queue=[];window.fbq=f;const s=document.createElement('script');s.async=true;s.src='https://connect.facebook.net/en_US/fbevents.js';document.head.appendChild(s)}window.fbq('set','autoConfig',false,META_PIXEL_ID);window.fbq('init',META_PIXEL_ID);metaReady=true;return true}
   function sendMeta(eventName,sku,metadata={}){const map={store_visit:'PageView',product_view:'ViewContent',add_to_cart:'AddToCart',begin_checkout:'InitiateCheckout',purchase:'Purchase',lead:'Lead'};const metaName=map[eventName];if(!metaName||!initMeta())return;const payload={currency:'MXN'};if(sku)payload.content_ids=[sku];if(metadata?.value!=null)payload.value=Number(metadata.value)||0;if(sku)payload.content_type='product';window.fbq('track',metaName,payload,{eventID:metadata.event_id})}
 
   async function record(eventName,sku=null,metadata={}){
-    if(trackingDisabled)return false;const c=customerClient();if(!c)return false;const eventId=metadata.event_id||uuid();const enriched={...metadata,event_id:eventId,attribution:attribution(),path:location.pathname};
+    if(trackingDisabled)return false;const c=customerClient();if(!c)return false;const eventId=metadata.event_id||uuid();const enriched={...metadata,event_id:eventId,attribution:attribution(),path:location.pathname,device:deviceType()};
     try{const {data,error}=await c.rpc('record_store_event',{p_event_name:eventName,p_visitor_id:getVisitorId(),p_session_id:getSessionId(),p_product_sku:sku,p_metadata:enriched});if(error)throw error;sendMeta(eventName,sku,enriched);return data!==false}catch(err){console.warn('WOMAN 656 analytics:',err?.message||err);return false}
   }
 
@@ -58,6 +60,10 @@
     if(t?.matches?.('.product-image,.product-name')){const s=sku(t);if(s)record('product_view',s,{size:size(t)||null,source:'catalog',value:productValue(t)})}
     if(t?.matches?.('.add-btn')){const s=sku(t),z=size(t);if(s&&z)record('add_to_cart',s,{size:z,source:'catalog',value:productValue(t)})}
     if(t?.id==='whatsappBtn')record('begin_checkout',null,{channel:'whatsapp',value:cartValue()});
+    // «Consultar por WhatsApp» desde la vista rápida de un producto también es un pedido iniciado.
+    if(t?.closest?.('#quickViewWhatsApp')){let p=null;try{p=typeof quickViewProduct!=='undefined'?quickViewProduct:null}catch(_){p=null}record('begin_checkout',p?.sku||null,{channel:'whatsapp_producto',value:Number(p?.price)||0})}
+    // Botón de WhatsApp de la sección Contacto.
+    const wa=t?.closest?.('.w656-contact-actions a[href*="wa.me"]');if(wa)record('begin_checkout',null,{channel:'whatsapp_contacto',value:0});
   },true);
   document.addEventListener('change',e=>{const t=e.target;if(t?.matches?.('.size-select')){const s=sku(t),z=t.value?.trim()||'';if(s&&z)record('size_select',s,{size:z,source:'catalog',value:productValue(t)})}},true);
 
